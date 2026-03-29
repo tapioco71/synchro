@@ -150,7 +150,7 @@ extern "C" {
     }
 
     /*
-     * brief:  Deinitializes the RTC peripheral registers to their default reset values.
+     * brief:  Deinitializes the RNG peripheral registers to their default reset values.
      * param:  None
      * retval: None
      */
@@ -160,7 +160,10 @@ extern "C" {
 
       //
       if(this -> getBase()) {
-	;
+	this -> m_pCR -> CR = 0x00800000;
+	this -> m_pSR -> SR = 0x00000000;
+	this -> m_pDR -> DR = 0x00000000;
+	this -> m_pHTCR -> HTCR = 0x00005a4e;
 	nReturnValue = 0;
       }
       return nReturnValue;
