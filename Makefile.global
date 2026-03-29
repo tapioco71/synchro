@@ -1,0 +1,391 @@
+#-*- mode: makefile; indent-tabs-mode: t; coding: utf-8; show-trailing-whitespace: t -*-
+# Makefile.global
+#
+# Copyright 2022-2026 Angelo Rossi <angelo.rossi.homelab@gmail.com>
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright notice,
+#    this list of conditions and the following disclaimer in the documentation
+#    and/or other materials provided with the distribution.
+#
+# 3. Neither the name of the copyright holder nor the names of its contributors
+#    may be used to endorse or promote products derived from this software
+#    without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+#
+# Get the operating system name.  If this is Cygwin, the .d files will be
+# munged to convert c: into /cygdrive/c so that "make" will be happy with the
+# auto-generated dependencies.
+#
+
+# The command for calling the compiler.
+ifeq (${TOOLCHAIN},gnu)
+AS=${shell which ${PREFIX}-as}
+CC=${shell which ${PREFIX}-gcc}
+CXX=${shell which ${PREFIX}-g++}
+LD=${shell which ${PREFIX}-ld}
+OBJCOPY=${shell which ${PREFIX}-objcopy}
+OBJDUMP=${shell which ${PREFIX}-objdump}
+AR=${shell which ${PREFIX}-ar}
+else
+$(error "Unknown toolchain ${TOOLCHAIN}.")
+endif
+
+ifeq (${LANGUAGE},AS)
+LD={CXX}
+else
+ifeq (${LANGUAGE},C)
+LD=${CC}
+else
+ifeq (${LANGUAGE},C++)
+LD=${CXX}
+else
+$(error "Language not supported ${LANGUAGE}.")
+endif
+endif
+endif
+
+# Where to find source files that do not live in this directory.
+ifeq (${OS},Linux)
+INCLUDES_PATH+=/usr/local/include
+else
+ifeq ($(OS),OpenBSD)
+INCLUDES_PATH+=/usr/local/include
+else
+ifeq ($(OS),FreeBSD)
+INCLUDES_PATH+=/usr/local/include
+endif
+endif
+endif
+
+# Where are the sources?
+SOURCES_PATH+=
+
+# Libraries path
+ifeq (${OS},FreeBSD)
+LIBRARIES_PATH+=/usr/lib/arm-none-eabi/lib/thumb/v7e-m/fpv4-sp/hard
+endif
+
+# Scripts path
+SCRIPTS_PATH+=
+
+# Firmware images path
+IMAGES_PATH+=
+
+# Flasher and debugger utilities
+FLASHER=$(shell which openocd)
+DEBUGGER=${FLASHER}
+
+# The flags passed to the assembler, c, c++ and fortran compiler.
+AS_FLAGS=
+CC_FLAGS=-O${OPTIMIZATION}
+CXX_FLAGS=-O${OPTIMIZATION}
+FOR_FLAGS=-O${OPTIMIZATION}
+LD_FLAGS=-Wl,--start-group
+
+ifneq (${CPU},)
+AS_FLAGS+=-mcpu=${CPU}
+CC_FLAGS+=-mcpu=${CPU}
+CXX_FLAGS+=-mcpu=${CPU}
+FOR_FLAGS+=-mcpu=${CPU}
+LD_FLAGS+=-mcpu=${CPU}
+endif
+
+ifneq (${FPU},)
+AS_FLAGS+=-mfpu=${FPU}
+CC_FLAGS+=-mfpu=${FPU}
+CXX_FLAGS+=-mfpu=${FPU}
+FOR_FLAGS+=-mfpu=${FPU}
+LD_FLAGS+=-mfpu=${FPU}
+endif
+
+ifneq (${ARCH},)
+AS_FLAGS+=-march=${ARCH}
+CC_FLAGS+=-march=${ARCH}
+CXX_FLAGS+=-march=${ARCH}
+FOR_FLAGS+=-march=${ARCH}
+LD_FLAGS+=-march=${ARCH}
+endif
+
+ifneq (${FLOAT_ABI},)
+AS_FLAGS+=-mfloat-abi=${FLOAT_ABI}
+CC_FLAGS+=-mfloat-abi=${FLOAT_ABI}
+CXX_FLAGS+=-mfloat-abi=${FLOAT_ABI}
+FOR_FLAGS+=-mfloat-abi=${FLOAT_ABI}
+LD_FLAGS+=-mfloat-abi=${FLOAT_ABI}
+endif
+
+AS_FLAGS+=-mthumb       	\
+	  -mlittle-endian
+
+CC_FLAGS+=-mthumb       			\
+	  -mlittle-endian			\
+          -finline-functions			\
+	  -falign-functions=4			\
+	  -ffunction-sections			\
+	  -fdata-sections			\
+	  -fno-exceptions			\
+	  -fstrict-volatile-bitfields		\
+	  -MD					\
+	  -D${PART}				\
+	  -DLSI_VALUE=${LSI_VALUE}		\
+	  -DLSE_VALUE=${LSE_VALUE}		\
+	  -DCSI_VALUE=${CSI_VALUE}		\
+	  -DHSI48_VALUE=${HSI48_VALUE}		\
+	  -DHSI_VALUE=${HSI_VALUE}		\
+	  -DHSE_VALUE=${HSE_VALUE}		\
+	  -Wall					\
+	  -std=c99				\
+	  -c
+
+CXX_FLAGS+=-mthumb				\
+	   -mlittle-endian			\
+	   -finline-functions			\
+	   -falign-functions=4			\
+	   -ffunction-sections			\
+	   -fdata-sections			\
+	   -fstrict-volatile-bitfields		\
+	   -fno-strict-aliasing			\
+	   -MD					\
+	   -D${PART}				\
+	   -DLSI_VALUE=${LSI_VALUE}		\
+	   -DLSE_VALUE=${LSE_VALUE}		\
+	   -DCSI_VALUE=${CSI_VALUE}		\
+	   -DHSI48_VALUE=${HSI48_VALUE}		\
+	   -DHSI_VALUE=${HSI_VALUE}		\
+	   -DHSE_VALUE=${HSE_VALUE}		\
+	   -Wall				\
+	   -std=gnu++26				\
+	   -c
+
+FOR_FLAGS+=-mthumb				\
+	   -mlittle-endian			\
+	   -finline-functions			\
+	   -falign-functions=4			\
+	   -ffunction-sections			\
+	   -fdata-sections			\
+	   -fstrict-volatile-bitfields		\
+	   -fno-strict-aliasing			\
+	   -MD					\
+	   -D${PART}				\
+	   -DLSI_VALUE=${LSI_VALUE}		\
+	   -DLSE_VALUE=${LSE_VALUE}		\
+	   -DCSI_VALUE=${CSI_VALUE}		\
+	   -DHSI48_VALUE=${HSI48_VALUE}		\
+	   -DHSI_VALUE=${HSI_VALUE}		\
+	   -DHSE_VALUE=${HSE_VALUE}		\
+	   -Wall				\
+	   -std=gnu-95				\
+	   -c
+
+# The flags passed to the linker.
+LD_SCRIPT_FLAGS=
+ifneq (${LINKER_SCRIPT},)
+LD_SCRIPT_FLAGS+=-T ${SCRIPTS_PATH}/${LINKER_SCRIPT}.lnk
+endif
+
+# Specs files.
+SPECS_FILES=nosys.specs		\
+	    nano.specs
+
+ifneq (${SPECS_FILES},)
+SPECS_FLAGS=${patsubst %,--specs=%,${subst :, ,${SPECS_FILES}}}
+else
+SPECS_FLAGS=
+endif
+
+LD_FLAGS+=-mthumb				\
+          ${LD_SCRIPT_FLAGS}			\
+	  --entry=${ENTRY_${notdir ${@:.elf=}}}	\
+	  ${SPECS_FLAGS}			\
+	  -Wl,-Map=${TOOLCHAIN}/${TARGET}.map	\
+	  -Wl,--gc-sections			\
+	  -Wl,--end-group
+
+# ar most common flags.
+AR_FLAGS=-cr
+
+# objdump most common flags.
+OBJDUMP_FLAGS=	-h	\
+		-EL	\
+		-s	\
+		-S	\
+		-d
+
+# objcopy most common flags.
+OBJCOPY_FLAGS=	-S		\
+		-R .data
+
+# OpenOCD common flags
+OPENOCD_FLAGS=-f interface/stlink.cfg		\
+              -f target/stm32h7x.cfg		\
+	      -c "gdb_breakpoint_override hard"
+
+# Demo flasher flags.
+DEMO_FLASHER_FLAGS=${OPENOCD_FLAGS}									\
+		   -c "program ${ROOT}/images/STM32Cube_Demo-STM32H735G-DK-V1.0.0.bin exit 0x08000000"
+# Flasher flags.
+FLASHER_FLAGS=${OPENOCD_FLAGS}						\
+	      -c "program ${TOOLCHAIN}/${TARGET}.bin exit 0x08000000"
+
+ifneq (${VERBOSE},)
+FLASHER_FLAGS+=-d
+else
+FLASHER_FLAGS+=2>&1
+endif
+
+# Dumper flags.
+DUMPER_FLAGS=${OPENOCD_FLAGS}                                           \
+	     -f tools/firmware-recovery.tcl                             \
+	     -c "dump_part all ${ROOT}/images/${TARGET}-firmware.bin"   \
+	     -c "shutdown"
+
+# Debugger flags.
+DEBUGGER_FLAGS=${OPENOCD_FLAGS}
+
+ifneq (${VERBOSE},)
+DEBUGGER_FLAGS+=-d
+else
+DEBUGGER_FLAGS+=2>&1
+endif
+
+# JTAG info only
+JTAG_FLAGS=${OPENOCD_FLAGS}             \
+	   -c "gdb_port disabled"       \
+	   -c "telnet_port disabled"    \
+           -c "tcl_port disabled"
+
+# Get the location of libgcc.a, libc.a, libstdc++ and
+# libm.a from the GCC front-end.
+LIBGCC=${shell ${CC} ${CC_FLAGS} -print-libgcc-file-name}
+LIBC=${shell ${CC} ${CC_FLAGS} -print-file-name=libc.a}
+LIBM=${shell ${CC} ${CC_FLAGS} -print-file-name=libm.a}
+LIBSTDCXX=${shell ${CC} ${CC_FLAGS} -print-file-name=libstdc++.a}
+
+# Libraries to link.
+ifeq ($(OS),Linux)
+LIBRARIES=gcc		\
+	  c_nano	\
+	  m		\
+	  nosys		\
+	  stdc++
+else
+LIBRARIES=gcc		\
+	  c_nano 	\
+	  stdc++_nano	\
+	  nosys
+endif
+
+# Tell the compiler to include debugging information if the DEBUG environment
+# variable is set.
+ifdef DEBUG
+AS_FLAGS+=-g
+CC_FLAGS+=-ggdb3 -D DEBUG
+CXX_FLAGS+=-ggdb3 -D DEBUG
+LD_FLAGS+=-ggdb3
+endif
+
+# Add the include file paths to AS_FLAGS, CC_FLAGS and CXX_FLAGS.
+AS_FLAGS+=${patsubst %,-I%,${subst :, ,${INCLUDES_PATH}}}
+CC_FLAGS+=${patsubst %,-I%,${subst :, ,${INCLUDES_PATH}}}
+CXX_FLAGS+=${patsubst %,-I%,${subst :, ,${INCLUDES_PATH}}}
+LD_FLAGS+=${patsubst %,-L%,${subst :, ,${LIBRARIES_PATH}}}
+
+ifdef LIBRARIES
+LD_FLAGS+=${patsubst %,-l%,${subst :, ,${LIBRARIES}}}
+endif
+
+# Rule for building the object file from each assembly source files.
+${TOOLCHAIN}/%.o: %.S
+	@if [ 'x${VERBOSE}' = x ]; then                 \
+                echo " [ AS ] ${<}";                    \
+        else                                            \
+                echo "${AS} ${AS_FLAGS}  ${<} -o ${@}"; \
+        fi
+	@${AS} ${AS_FLAGS} ${<} -o ${@}
+
+# Rule for building the object file from each C source file.
+
+${TOOLCHAIN}/%.o: %.c
+	@if [ 'x${VERBOSE}' = x ]; then                 \
+                echo " [ CC ] ${<}";                    \
+        else                               		\
+                echo ${CC} ${CC_FLAGS} -o ${@} ${<};    \
+        fi
+	@${CC} ${CC_FLAGS} -o ${@} ${<}
+
+${TOOLCHAIN}/%.o: %.cpp
+	@if [ 'x${VERBOSE}' = x ]; then                 \
+                echo " [ CPP ] ${<}";                   \
+        else                                            \
+                echo ${CXX} ${CXX_FLAGS} -o ${@} ${<};  \
+        fi
+	@${CXX} ${CXX_FLAGS} -o ${@} ${<}
+
+# Rule for creating an object library.
+${TOOLCHAIN}/%.a:
+	@if [ 'x${VERBOSE}' = x ]; then                 \
+                echo " [ AR ] ${@}";   		        \
+        else                          		        \
+                echo ${AR} ${AR_FLAGS} ${@} ${^}; 	\
+        fi
+	@${AR} ${AR_FLAGS} ${@} ${^}
+
+# Rule for linking the application.
+${TOOLCHAIN}/%.elf:
+	@if [ 'x${VERBOSE}' = x ]; then 		\
+		echo " [ LD ] ${@}";			\
+	else						\
+		echo ${LD} $(filter %.o %.a, ${^})	\
+			   ${LD_FLAGS} 			\
+			   -o ${@};			\
+	fi
+	@${LD} $(filter %.o %.a, ${^})	\
+	       ${LD_FLAGS} 		\
+	       -o ${@}
+
+# Rule to create a .lst file.
+${TOOLCHAIN}/%.lst:
+	@if [ 'x${VERBOSE}' = x ]; then 						\
+		echo " [ OBJDUMP ] ${@}";						\
+	else										\
+		echo "${OBJDUMP} ${OBJDUMP_FLAGS} ${TOOLCHAIN}/${TARGET}.elf > ${@}";	\
+	fi
+	@${OBJDUMP} ${OBJDUMP_FLAGS} ${TOOLCHAIN}/${TARGET}.elf > ${@}
+
+# Rule to create an .hex file.
+${TOOLCHAIN}/%.hex: ${TOOLCHAIN}/${TARGET}.elf
+	@if [ 'x${VERBOSE}' = x ]; then 					\
+		echo " [ OBJCOPY ] ${@}";					\
+	else									\
+		echo "${OBJCOPY} ${OBJCOPY_FLAGS} -O ihex ${<} ${@}";	\
+	fi
+	@${OBJCOPY} ${OBJCOPY_FLAGS} -O ihex ${<} ${@}
+
+# Rule to create a .bin file.
+${TOOLCHAIN}/%.bin: ${TOOLCHAIN}/${TARGET}.elf
+	@if [ 'x${VERBOSE}' = x ]; then						\
+		echo " [ OBJCOPY ] ${@}";					\
+	else									\
+		echo "${OBJCOPY} ${OBJCOPY_FLAGS} -O binary ${<} ${@}";		\
+	fi
+	@${OBJCOPY} ${OBJCOPY_FLAGS} -O binary ${<} ${@}
+
+# End of Makefile.global file.

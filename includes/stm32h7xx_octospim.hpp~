@@ -1,0 +1,560 @@
+//-*- mode: c++; indent-tabs-mode: t; coding: utf-8; show-trailing-whitespace: t -*-
+// stm32h7xx_octospi.hpp
+//
+// Copyright 2022-2024 Angelo Rossi <angelo.rossi.homelab@gmail.com>
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+// 1. Redistributions of source code must retain the above copyright notice,
+//    this list of conditions and the following disclaimer.
+//
+// 2. Redistributions in binary form must reproduce the above copyright notice,
+//    this list of conditions and the following disclaimer in the documentation
+//    and/or other materials provided with the distribution.
+//
+// 3. Neither the name of the copyright holder nor the names of its contributors
+//    may be used to endorse or promote products derived from this software
+//    without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+
+#ifndef __STM32H7XX_OCTOSPI_HPP
+#define __STM32H7XX_OCTOSPI_HPP
+
+#include <cstdint>
+#include <cinttypes>
+#include <ctime>
+#include <list>
+#include <array>
+#include <iterator>
+
+#include "utilities.hpp"
+#include "queue.hpp"
+#include "error.hpp"
+#include "stm32h7xx.hpp"
+#include "core_cm7.hpp"
+#include "stm32h7xx_it.hpp"
+
+
+#define OCTOSPI1_BASE ((uint32_t) (AHB3BUS_BASE + 0x00005000))
+#define OCTOSPI2_BASE ((uint32_t) (AHB3BUS_BASE + 0x0000a000))
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+  namespace OCTOSPI {
+
+    enum tagRegistersOffsets {
+      OCTOSPI_CR = 0x0000,
+      OCTOSPI_DCR1 = 0x0008,
+      OCTOSPI_DCR2 = 0x000c,
+      OCTOSPI_DCR3 = 0x0010,
+      OCTOSPI_DCR4 = 0x0014,
+      OCTOSPI_SR = 0x0020,
+      OCTOSPI_FCR = 0x0024,
+      OCTOSPI_DLR = 0x0040,
+      OCTOSPI_AR = 0x0048,
+      OCTOSPI_DR = 0x0050,
+      OCTOSPI_PSMKR = 0x0080,
+      OCTOSPI_PSMAR = 0x0088,
+      OCTOSPI_PIR = 0x0090,
+      OCTOSPI_CCR = 0x0100,
+      OCTOSPI_TCR = 0x0108,
+      OCTOSPI_IR = 0x0110,
+      OCTOSPI_ABR = 0x0120,
+      OCTOSPI_LPTR = 0x0130,
+      OCTOSPI_WPCCR = 0x0140,
+      OCTOSPI_WPTCR = 0x0148,
+      OCTOSPI_WPIR = 0x0150,
+      OCTOSPI_WPABR = 0x0160,
+      OCTOSPI_WCCR = 0x0180,
+      OCTOSPI_WTCR = 0x0188,
+      OCTOSPI_WIR = 0x0190,
+      OCTOSPI_WABR = 0x01a0,
+      OCTOSPI_HLCR = 0x0200
+    };
+
+    typedef enum tagRegistersOffsets tRegisterOffsets;
+
+    // OCTOSPI device registers.
+    // OCTOSPI CR register.
+    union tagLTDC_SSCR {
+      __IO uint32_t SSCR;
+      __IO struct {
+	uint32_t VSH : 11;
+	uint32_t : 5;
+	uint32_t HSW : 12;
+	uint32_t : 4;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_SSCR tLTDC_SSCR;
+
+    // LTDC BPCR register.
+    union tagLTDC_BPCR {
+      __IO uint32_t BPCR;
+      __IO struct {
+	uint32_t AVBP : 11;
+	uint32_t : 5;
+	uint32_t AHBP : 12;
+	uint32_t : 4;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_BPCR tLTDC_BPCR;
+
+    // LTDC AWCR register.
+    union tagLTDC_AWCR {
+      __IO uint32_t AWCR;
+      __IO struct {
+	uint32_t AAH : 11;
+	uint32_t : 5;
+	uint32_t AAW : 12;
+	uint32_t : 4;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_AWCR tLTDC_AWCR;
+
+    // LTDC TWCR register.
+    union tagLTDC_TWCR {
+      __IO uint32_t TWCR;
+      __IO struct {
+	uint32_t TOTALH : 11;
+	uint32_t : 5;
+	uint32_t TOTALW : 12;
+	uint32_t : 4;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_TWCR tLTDC_TWCR;
+
+    union tagLTDC_GCR {
+      __IO uint32_t GCR;
+      __IO struct {
+	uint32_t LTDCEN : 1;
+	uint32_t : 3;
+	uint32_t DBW : 3;
+	uint32_t : 1;
+	uint32_t DGW : 3;
+	uint32_t : 1;
+	uint32_t DRW : 3;
+	uint32_t : 1;
+	uint32_t DEN : 1;
+	uint32_t : 11;
+	uint32_t PCPOL : 1;
+	uint32_t DEPOL : 1;
+	uint32_t VSPOL : 1;
+	uint32_t HSPOL : 1;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_GCR tLTDC_GCR;
+
+    // LTDC SRCR register.
+    union tagLTDC_SRCR {
+      __IO uint32_t SRCR;
+      __IO struct {
+	uint32_t IMR : 1;
+	uint32_t VBR : 1;
+	uint32_t : 30;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_SRCR tLTDC_SRCR;
+
+    // LTDC BCCR register.
+    union tagLTDC_BCCR {
+      __IO uint32_t BCCR;
+      __IO struct {
+	uint32_t BCBLUE : 8;
+	uint32_t BCGREEN : 8;
+	uint32_t BCRED : 8;
+	uint32_t : 8;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_BCCR tLTDC_BCCR;
+
+    // LTDC IER register.
+    union tagLTDC_IER {
+      __IO uint32_t IER;
+      __IO struct {
+	uint32_t LIE : 1;
+	uint32_t FUIE : 1;
+	uint32_t TERRIE : 1;
+	uint32_t RRIE : 1;
+	uint32_t : 28;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_IER tLTDC_IER;
+
+    // LTDC ISR register.
+    union tagLTDC_ISR {
+      __IO uint32_t ISR;
+      __IO struct {
+	uint32_t LIF : 1;
+	uint32_t FUIF : 1;
+	uint32_t TERRIF : 1;
+	uint32_t RRIF : 1;
+	uint32_t : 28;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_ISR tLTDC_ISR;
+
+    // LTDC ICR registers.
+    union tagLTDC_ICR {
+      __IO uint32_t ICR;
+      __IO struct {
+	uint32_t CLIF : 1;
+	uint32_t CFUIF : 1;
+	uint32_t CTERRIF : 1;
+	uint32_t CRRIF : 1;
+	uint32_t : 28;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_ICR tLTDC_ICR;
+
+    // LTDC LIPCR register.
+    union tagLTDC_LIPCR {
+      __IO uint32_t LIPCR;
+      __IO struct {
+	uint32_t LIPOS : 11;
+	uint32_t : 21;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LIPCR tLTDC_LIPCR;
+
+    // LTDC CPSR register.
+    union tagLTDC_CPSR {
+      __IO uint32_t CPSR;
+      __IO struct {
+	uint32_t CYPOS : 16;
+	uint32_t CXPOS : 16;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_CPSR tLTDC_CPSR;
+
+    // LTDC CDSR register.
+    union tagLTDC_CDSR {
+      __IO uint32_t CDSR;
+      __IO struct {
+	uint32_t VDES : 1;
+	uint32_t HDES : 1;
+	uint32_t VSYNCS : 1;
+	uint32_t HSYNCS : 1;
+	uint32_t : 28;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_CDSR tLTDC_CDSR;
+
+    // LTDC LxCR registers.
+    union tagLTD_LCR {
+      __IO uint32_t LCR;
+      __IO struct {
+	uint32_t LEN : 1;
+	uint32_t COLKEN : 1;
+	uint32_t : 2;
+	uint32_t CLUTEN : 1;
+	uint32_t : 27;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCR tLTDC_LCR;
+
+    // LTDC LxWHPCR registers.
+    union tagLTDC_LWHPCR {
+      __IO uint32_t LWHPCR;
+      __IO struct {
+	uint32_t WHSTPOS : 12;
+	uint32_t : 4;
+	uint32_t WHSPPOS : 12;
+	uint32_t : 4;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LWHPCR tLTDC_LWHPCR;
+
+    // LTDC LWVPCR register.
+    union tagLTDC_LWVPCR {
+      __IO uint32_t LWVPCR;
+      __IO struct {
+	uint32_t WVSTPOS : 11;
+	uint32_t : 5;
+	uint32_t WVSPPOS : 11;
+	uint32_t : 5;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LWVPCR tLTDC_LWVPCR;
+
+    // LTDC LxCKCR register.
+    union tagLTDC_LCKCR {
+      __IO uint32_t LCKCR;
+      __IO struct {
+	uint32_t CKBLUE : 8;
+	uint32_t CKGREEN: 8;
+	uint32_t CKRED : 8;
+	uint32_t : 8;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCKCR tLTDC_LCKCR;
+
+    // LTDC LxPFCR  register.
+    union tagLTDC_LPFCR {
+      __IO uint32_t LPFCR;
+      __IO struct {
+	uint32_t PF : 3;
+	uint32_t : 29;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LPFCR tLTDC_LPFCR;
+
+    // LTDC LxCACR register.
+    union tagLTDC_LCACR {
+      __IO uint32_t LCACR;
+      __IO struct {
+	uint32_t CONSTA : 8;
+	uint32_t : 24;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCACR tLTDC_LCACR;
+
+    // LTDC LxDCCR register.
+    union tagLTDC_LDCCR {
+      __IO uint32_t LDCCR;
+      __IO struct {
+	uint32_t DCBLUE : 8;
+	uint32_t DCGREEN : 8;
+	uint32_t DCRED : 8;
+	uint32_t DCALPHA: 8;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LDCCR tLTDC_LDCCR;
+
+    // LTDC LxBFCR register.
+    union tagLTDC_LBFCR {
+      __IO uint32_t LBFCR;
+      __IO struct {
+	uint32_t BF2 : 3;
+	uint32_t : 5;
+	uint32_t BF1 : 3;
+	uint32_t : 21;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LBFCR tLTDC_LBFCR;
+
+    // LTDC LxCFBAR register.
+    union tagLTDC_LCFBAR {
+      __IO uint32_t LCFBAR;
+      __IO uint32_t CFBADD;
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCFBAR tLTDC_LCFBAR;
+
+    // LTDC LxCFBLR register.
+    union tagLTDC_LCFBLR {
+      __IO uint32_t LCFBLR;
+      struct {
+	uint32_t CFBLL : 13;
+	uint32_t : 3;
+	uint32_t CFBP : 13;
+	uint32_t : 3;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCFBLR tLTDC_LCFBLR;
+
+    // LTDC LxCFBLNR register.
+    union tagLTDC_LCFBLNR {
+      __IO uint32_t LCFBLNR;
+      __IO struct {
+	uint32_t CFBLNBR : 11;
+	uint32_t : 21;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCFBLNR tLTDC_LCFBLNR;
+
+    // LTDC LxCLUTWR register.
+    union tagLTDC_LCLUTWR {
+      __IO uint32_t LCLUTWR;
+      __IO struct {
+	uint32_t BLUE : 8;
+	uint32_t GREEN : 8;
+	uint32_t RED : 8;
+	uint32_t CLUTADD : 8;
+      } __attribute__ ((packed));
+    } __attribute__ ((packed));
+
+    typedef __IO union tagLTDC_LCLUTWR tLTDC_LCLUTWR;
+
+    // LTDC device class.
+    class LTDC : public DEVICE::device
+    {
+    public:
+      LTDC(const uint32_t &nBase = 0);
+      LTDC(const LTDC &);
+      ~LTDC();
+
+    public:
+      LTDC &operator=(const LTDC &);
+
+    public:
+      tLTDC_SSCR *getSSCR(void);
+      tLTDC_BPCR *getBPCR(void);
+      tLTDC_AWCR *getAWCR(void);
+      tLTDC_TWCR *getTWCR(void);
+      tLTDC_GCR *getGCR(void);
+      tLTDC_SRCR *getSRCR(void);
+      tLTDC_BCCR *getBCCR(void);
+      tLTDC_IER *getIER(void);
+      tLTDC_ISR *getISR(void);
+      tLTDC_ICR *getICR(void);
+      tLTDC_LIPCR *getLIPCR(void);
+      tLTDC_CPSR *getCPSR(void);
+      tLTDC_CDSR *getCDSR(void);
+      tLTDC_LCR *getLxCR(const int &);
+      tLTDC_LWHPCR *getLxWHPCR(const int &);
+      tLTDC_LWVPCR *getLxWVPCR(const int &);
+      tLTDC_LCKCR *getLxCKCR(const int &);
+      tLTDC_LPFCR *getLxPFCR(const int &);
+      tLTDC_LCACR *getLxCACR(const int &);
+      tLTDC_LDCCR *getLxDCCR(const int &);
+      tLTDC_LBFCR *getLxBFCR(const int &);
+      tLTDC_LCFBAR *getLxCFBAR(const int &);
+      tLTDC_LCFBLR *getLxCFBLR(const int &);
+      tLTDC_LCFBLNR *getLxCFBLNR(const int &);
+      tLTDC_LCLUTWR *getLxCLUTWR(const int &);
+
+    public:
+      bool init(const uint16_t & = 0x0002,				\
+		const uint16_t & = 0x000a,				\
+		const uint16_t & = 0x0002,				\
+		const uint16_t & = 0x0014,				\
+		const uint16_t & = 0,					\
+		const uint16_t & = 0,					\
+		const uint16_t & = 0,					\
+		const uint16_t & = 0,					\
+		//
+		const uint8_t & = 0,					\
+		const uint8_t & = 0,					\
+		const uint8_t & = 0,					\
+		//
+		const tFunctionalState & = DISABLE,	\
+		//
+		const tLogicLevel & = LOW,				\
+		const tLogicLevel & = LOW,				\
+		const tLogicLevel & = LOW,				\
+		const tLogicLevel & = LOW,
+		//
+		const uint8_t & = 0,					\
+		const uint8_t & = 0,					\
+		const uint8_t & = 0,					\
+		//
+		const tFunctionalState & = DISABLE,			\
+		const tFunctionalState & = DISABLE,			\
+		const tFunctionalState & = DISABLE,			\
+		const tFunctionalState & = DISABLE,			\
+		//
+		const uint16_t & = 0,		\
+		//
+		const tLogicLevel & = LOW,				\
+		const tLogicLevel & = LOW,				\
+		const tLogicLevel & = LOW,				\
+		const tLogicLevel & = LOW,				\
+		//
+		std::array< tFunctionalState, 2 > const & = { DISABLE, DISABLE }, \
+		std::array< tFunctionalState, 2 > const & = { DISABLE, DISABLE }, \
+		std::array< tFunctionalState, 2 > const & = { DISABLE, DISABLE }, \
+		//
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		//
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		//
+		std::array< uint32_t, 2 > const & = { 0, 0 },		\
+		//
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		std::array< uint16_t, 2 > const & = { 0, 0 },		\
+		//
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 },		\
+		std::array< uint8_t, 2 > const & = { 0, 0 });
+      int deinit(void);
+      bool enableInterrupt(const uint32_t &);
+
+    private:
+      tLTDC_SSCR *m_pSSCR;
+      tLTDC_BPCR *m_pBPCR;
+      tLTDC_AWCR *m_pAWCR;
+      tLTDC_TWCR *m_pTWCR;
+      tLTDC_GCR *m_pGCR;
+      tLTDC_SRCR *m_pSRCR;
+      tLTDC_BCCR *m_pBCCR;
+      tLTDC_IER *m_pIER;
+      tLTDC_ISR *m_pISR;
+      tLTDC_ICR *m_pICR;
+      tLTDC_LIPCR *m_pLIPCR;
+      tLTDC_CPSR *m_pCPSR;
+      tLTDC_CDSR *m_pCDSR;
+      std::array< tLTDC_LCR *, 2 > m_sLxCR;
+      std::array< tLTDC_LWHPCR *, 2 > m_sLxWHPCR;
+      std::array< tLTDC_LWVPCR *, 2 > m_sLxWVPCR;
+      std::array< tLTDC_LCKCR *, 2 > m_sLxCKCR;
+      std::array< tLTDC_LPFCR *, 2 > m_sLxPFCR;
+      std::array< tLTDC_LCACR *, 2 > m_sLxCACR;
+      std::array< tLTDC_LDCCR *, 2 > m_sLxDCCR;
+      std::array< tLTDC_LBFCR *, 2 > m_sLxBFCR;
+      std::array< tLTDC_LCFBAR *, 2 > m_sLxCFBAR;
+      std::array< tLTDC_LCFBLR *, 2 > m_sLxCFBLR;
+      std::array< tLTDC_LCFBLNR *, 2 > m_sLxCFBLNR;
+      std::array< tLTDC_LCLUTWR *, 2 > m_sLxCLUTWR;
+    };
+
+  }
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __STM32H7XX_LTDC_HPP
+
+// end of stm32h7xx_ltdc.hpp file.
